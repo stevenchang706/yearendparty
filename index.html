@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>尾牙盲押四選一｜即時連線版</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #141c33;
+      --card-sub: #0c1326;
+      --line: #28365c;
+      --text: #eef2ff;
+      --muted: #9fb0d9;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --accent: #6366f1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 18px;
+      display: grid;
+      gap: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+    .subcard {
+      background: var(--card-sub);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    input, button {
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    input {
+      background: #080d1a;
+      color: var(--text);
+    }
+    input:focus {
+      outline: 2px solid var(--accent);
+      border-color: transparent;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.ghost {
+      background: #1e2948;
+      border: 1px solid var(--line);
+    }
+    button.warn { background: #b45309; }
+    button.ok { background: #15803d; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .grid4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+    }
+    .qbox {
+      background: #080d1a;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      display: grid;
+      gap: 6px;
+    }
+    .qbox.picked {
+      border-color: var(--ok);
+      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35);
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: #1e2948;
+      color: var(--muted);
+    }
+    .pill.ok { background: #14532d; color: #bbf7d0; }
+    .pill.warn { background: #78350f; color: #fde68a; }
+    .players-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 8px;
+    }
+    .pchip {
+      background: #080d1a;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .pchip.done { border-color: var(--ok); }
+    .pchip.win { border-color: #facc15; background: #262009; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hide { display: none !important; }
+    .alert {
+      background: #78350f;
+      color: #fde68a;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- 入口畫面 -->
+    <div id="entryCard" class="card">
+      <h2 style="margin:0;">尾牙盲押四選一（即時連線版）</h2>
+      <div class="muted">所有人輸入同一個房號即可同步遊玩；只有填「房主密碼」的人能控場。</div>
+      <div class="row">
+        <input id="roomInput" placeholder="房號（如 PARTY10）" style="flex:1;min-width:140px;" />
+        <input id="nameInput" placeholder="你的暱稱" style="flex:1;min-width:140px;" />
+        <input id="hostPinInput" type="password" placeholder="房主密碼（員工留空）" style="width:190px;" />
+        <button id="enterBtn">進入房間</button>
+      </div>
+      <div id="entryMsg" class="muted"></div>
+    </div>
+
+    <!-- 遊戲房畫面 -->
+    <div id="roomCard" class="card hide">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong id="roomTitle"></strong>
+          <div id="roomStatus" class="muted"></div>
+        </div>
+        <div class="row">
+          <span id="rolePill" class="pill">玩家</span>
+          <button id="copyUrlBtn" class="ghost">複製分享網址</button>
+          <button id="csvBtn" class="ghost hide">下載 CSV</button>
+        </div>
+      </div>
+
+      <div id="voidAlert" class="alert hide">本輪已作廢重抽！請所有未得獎玩家重新輸入 1 個數字。</div>
+
+      <!-- 房主控場面板 -->
+      <div id="hostPanel" class="subcard hide">
+        <strong>老闆控場區（填好 4 題與答案 → 開始盲押 → 鎖定 → 四選一 → 結算）</strong>
+        <div id="qInputs" class="grid4"></div>
+        <div class="row">
+          <button id="startBtn" class="ok">1. 開始本輪盲押</button>
+          <button id="lockBtn" class="ghost">2. 鎖定盲押</button>
+          <button class="ghost pick" data-slot="A">3. 選 A</button>
+          <button class="ghost pick" data-slot="B">3. 選 B</button>
+          <button class="ghost pick" data-slot="C">3. 選 C</button>
+          <button class="ghost pick" data-slot="D">3. 選 D</button>
+          <button id="settleBtn" class="ok">4. 結算第二輪（取第 1 名）</button>
+          <button id="nextBtn">5. 下一輪 / 結束</button>
+          <button id="voidBtn" class="warn">作廢重抽</button>
+        </div>
+      </div>
+
+      <!-- 題目展示區 -->
+      <div id="qDisplay" class="grid4"></div>
+
+      <!-- 玩家作答區 -->
+      <div id="betPanel" class="subcard">
+        <div id="betHint" class="muted">等待房主開局…</div>
+        <div class="row">
+          <input id="guessInput" type="number" step="any" placeholder="只輸入 1 個數字" style="flex:1;" />
+          <button id="sendBetBtn" disabled>送出數字</button>
+        </div>
+        <div id="betFeedback" class="muted"></div>
+      </div>
+
+      <!-- 第二輪 5 強名單 -->
+      <div id="r2Panel" class="subcard hide">
+        <strong>第二輪前 5 名入圍名單</strong>
+        <div id="q5List" class="muted"></div>
+      </div>
+
+      <!-- 玩家席次與盲押狀態 -->
+      <div class="subcard">
+        <div class="row" style="justify-content:space-between;">
+          <strong>玩家席次</strong>
+          <span id="progressText" class="muted">0 / 0 已交</span>
+        </div>
+        <div id="playersGrid" class="players-grid"></div>
+      </div>
+
+      <!-- 得獎紀錄 -->
+      <div class="subcard">
+        <strong>得獎名單（已得獎者自動退出後續獎池）</strong>
+        <div id="winnersBox" class="muted">尚未開出獎項</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getDatabase, ref, set, update, onValue, get
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+    // 【必改】換成你自己的 Firebase Realtime Database 設定
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_API_KEY",
+      databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+    };
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const db = getDatabase(app);
+
+    const PRIZES = ["四獎", "三獎", "二獎", "頭獎"];
+    const SLOTS = ["A", "B", "C", "D"];
+
+    const params = new URLSearchParams(location.search);
+    if (params.get("room")) $("roomInput").value = params.get("room").toUpperCase();
+
+    let roomId = "";
+    let myId = "";
+    let myName = "";
+    let isHost = false;
+    let latest = null;
+    let prevEpoch = 0;
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+
+    function defaultQuestions(round) {
+      return SLOTS.map((slot) => ({
+        slot,
+        prompt: `第 ${round} 輪題目 ${slot}`,
+        unit: "點",
+        answer: 100 * round,
+      }));
+    }
+
+    function renderHostInputs(qs) {
+      $("qInputs").innerHTML = qs.map((q, i) => `
+        <div class="qbox">
+          <strong>題目 ${q.slot}</strong>
+          <input data-i="${i}" data-k="prompt" value="${esc(q.prompt)}" placeholder="題目內容" />
+          <input data-i="${i}" data-k="unit" value="${esc(q.unit)}" placeholder="單位（如：萬、%）" />
+          <input data-i="${i}" data-k="answer" type="number" step="any" value="${q.answer}" placeholder="正確數字" />
+        </div>
+      `).join("");
+    }
+
+    function readHostQuestions() {
+      const qs = defaultQuestions(latest?.round || 1);
+      $("qInputs").querySelectorAll("input").forEach((inp) => {
+        const i = Number(inp.dataset.i);
+        const k = inp.dataset.k;
+        qs[i][k] = k === "answer" ? Number(inp.value) : inp.value.trim();
+      });
+      return qs;
+    }
+
+    $("enterBtn").onclick = async () => {
+      roomId = ($("roomInput").value || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+      myName = ($("nameInput").value || "").trim().slice(0, 20);
+      const pin = ($("hostPinInput").value || "").trim();
+
+      if (!roomId || !myName) {
+        $("entryMsg").textContent = "請輸入房號（英數）與你的暱稱。";
+        return;
+      }
+
+      try {
+        const rRef = ref(db, `rooms/${roomId}`);
+        const snap = await get(rRef);
+
+        if (!snap.exists()) {
+          if (!pin) {
+            $("entryMsg").textContent = "這個房號還沒建立；如果是老闆開房，請填寫房主密碼。";
+            return;
+          }
+          await set(rRef, {
+            hostPin: pin,
+            round: 1,
+            epoch: 1,
+            phase: "LOBBY",
+            pickedSlot: null,
+            questions: defaultQuestions(1),
+            blindBets: {},
+            round2Bets: {},
+            qualified5: [],
+            lockedWinners: [],
+            winners: [],
+            players: {},
+          });
+          isHost = true;
+        } else {
+          const data = snap.val();
+          if (pin) {
+            if (pin !== data.hostPin) {
+              $("entryMsg").textContent = "房主密碼錯誤。";
+              return;
+            }
+            isHost = true;
+          }
+        }
+
+        myId = localStorage.getItem(`bb_id_${roomId}`) || `p_${crypto.randomUUID().slice(0, 8)}`;
+        localStorage.setItem(`bb_id_${roomId}`, myId);
+
+        await update(ref(db, `rooms/${roomId}/players/${myId}`), {
+          id: myId,
+          name: myName,
+          joinedAt: Date.now(),
+        });
+
+        history.replaceState(null, "", `?room=${encodeURIComponent(roomId)}`);
+        $("entryCard").classList.add("hide");
+        $("roomCard").classList.remove("hide");
+        $("roomTitle").textContent = `房號：${roomId}`;
+        $("rolePill").textContent = isHost ? "老闆／房主" : "玩家";
+        $("rolePill").classList.toggle("ok", isHost);
+        $("hostPanel").classList.toggle("hide", !isHost);
+        $("csvBtn").classList.toggle("hide", !isHost);
+
+        renderHostInputs(snap.exists() ? (snap.val().questions || defaultQuestions(1)) : defaultQuestions(1));
+
+        onValue(rRef, (s) => {
+          if (!s.exists()) return;
+          latest = s.val();
+          renderRoom(latest);
+        });
+      } catch (err) {
+        $("entryMsg").textContent = `連線失敗：${err.message || "請檢查 Firebase 設定與網路"}`;
+      }
+    };
+
+    $("copyUrlBtn").onclick = async () => {
+      const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(roomId)}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        $("betFeedback").textContent = `已複製分享網址：${url}`;
+      } catch {
+        prompt("請複製以下網址分享給大家：", url);
+      }
+    };
+
+    function renderRoom(st) {
+      const round = st.round || 1;
+      const prize = PRIZES[round - 1] || `第${round}獎`;
+      const phase = st.phase || "LOBBY";
+      const epoch = st.epoch || 1;
+
+      $("roomStatus").textContent = `第 ${round} 輪（${prize}）｜階段：${phase}｜Epoch：${epoch}`;
+
+      if (prevEpoch > 0 && epoch > prevEpoch && phase === "BLIND_BET") {
+        $("voidAlert").classList.remove("hide");
+        $("guessInput").value = "";
+      } else if (phase !== "BLIND_BET") {
+        $("voidAlert").classList.add("hide");
+      }
+      prevEpoch = epoch;
+
+      const qs = st.questions || defaultQuestions(round);
+      $("qDisplay").innerHTML = qs.map((q) => {
+        const isPicked = st.pickedSlot === q.slot && ["ROUND2_BET", "REVEAL", "FINISHED"].includes(phase);
+        const showAns = (phase === "REVEAL" || phase === "FINISHED") && st.pickedSlot === q.slot;
+        return `
+          <div class="qbox ${isPicked ? "picked" : ""}">
+            <strong>${esc(q.slot)}. ${esc(q.prompt)}</strong>
+            <span class="muted">單位：${esc(q.unit)}${showAns ? `｜正解：${q.answer}` : ""}</span>
+          </div>
+        `;
+      }).join("");
+
+      const locked = new Set(st.lockedWinners || []);
+      const players = Object.values(st.players || {});
+      const eligible = players.filter((p) => !locked.has(p.id));
+      const blind = st.blindBets || {};
+      const r2Bets = st.round2Bets || {};
+      const q5 = st.qualified5 || [];
+
+      const activeBetMap = phase === "ROUND2_BET" ? r2Bets : blind;
+      const activeTotal = phase === "ROUND2_BET" ? q5.length : eligible.length;
+      $("progressText").textContent = `${Object.keys(activeBetMap).length} / ${activeTotal} 已交`;
+
+      $("playersGrid").innerHTML = players.map((p) => {
+        const done = Boolean(activeBetMap[p.id]);
+        const win = locked.has(p.id);
+        const in5 = q5.includes(p.id) ? " · 5強" : "";
+        return `
+          <div class="pchip ${done ? "done" : ""} ${win ? "win" : ""}">
+            <strong>${esc(p.name)}</strong>${in5}<br />
+            <span class="muted">${win ? "已得獎" : done ? "已送出" : "等待中"}</span>
+          </div>
+        `;
+      }).join("");
+
+      const isWinner = locked.has(myId);
+      const canBlind = phase === "BLIND_BET" && !isWinner;
+      const canR2 = phase === "ROUND2_BET" && !isWinner && q5.includes(myId);
+      $("sendBetBtn").disabled = !(canBlind || canR2);
+
+      if (isWinner) {
+        $("betHint").textContent = "恭喜你已獲得獎項！已鎖定退出後續獎池。";
+      } else if (phase === "BLIND_BET") {
+        $("betHint").textContent = blind[myId]
+          ? `你已盲押數字（老闆鎖定前可更新）。`
+          : "第一輪盲押：請在下方輸入 1 個數字（所有人共用一數，稍後由老闆四選一）。";
+      } else if (phase === "ROUND2_BET") {
+        $("betHint").textContent = q5.includes(myId)
+          ? (r2Bets[myId] ? "你已送出第二輪決選數字（結算前可更新）。" : "你入圍前 5 名！請送出第二輪決選數字。")
+          : "未入圍前 5 名，本輪觀戰。";
+      } else if (phase === "BOSS_PICK") {
+        $("betHint").textContent = "盲押已鎖定，等待老闆從 A/B/C/D 選出真題…";
+      } else if (phase === "REVEAL") {
+        $("betHint").textContent = "本輪已開獎，等待房主進入下一輪。";
+      } else if (phase === "FINISHED") {
+        $("betHint").textContent = "4 輪尾牙遊戲已全數結束！";
+      } else {
+        $("betHint").textContent = "等待房主開始第 1 輪…";
+      }
+
+      $("r2Panel").classList.toggle("hide", q5.length === 0);
+      $("q5List").textContent = q5.map((id) => st.players?.[id]?.name || id).join("、");
+
+      const winners = st.winners || [];
+      $("winnersBox").innerHTML = winners.length
+        ? winners.map((w) => `第 ${w.round} 輪 <strong>${esc(w.prize)}</strong>：${esc(w.name)}（猜 ${w.guess}，正解 ${w.answer}）`).join("<br />")
+        : "尚未開出獎項";
+
+      if (isHost) {
+        $("startBtn").disabled = !["LOBBY", "REVEAL"].includes(phase);
+        $("lockBtn").disabled = phase !== "BLIND_BET";
+        document.querySelectorAll(".pick").forEach((b) => (b.disabled = phase !== "BOSS_PICK"));
+        $("settleBtn").disabled = phase !== "ROUND2_BET";
+        $("nextBtn").disabled = phase !== "REVEAL";
+        $("voidBtn").disabled = phase === "LOBBY" || phase === "FINISHED";
+      }
+    }
+
+    $("sendBetBtn").onclick = async () => {
+      const val = $("guessInput").value.trim();
+      const guess = Number(val);
+      if (val === "" || !Number.isFinite(guess) || !latest) {
+        $("betFeedback").textContent = "請輸入有效的數字。";
+        return;
+      }
+      if (latest.phase === "BLIND_BET") {
+        await set(ref(db, `rooms/${roomId}/blindBets/${myId}`), { guess, at: Date.now() });
+        $("betFeedback").textContent = `已送出盲押：${guess}`;
+      } else if (latest.phase === "ROUND2_BET") {
+        await set(ref(db, `rooms/${roomId}/round2Bets/${myId}`), { guess, at: Date.now() });
+        $("betFeedback").textContent = `已送出第二輪決選數字：${guess}`;
+      }
+    };
+
+    $("startBtn").onclick = () => update(ref(db, `rooms/${roomId}`), {
+      phase: "BLIND_BET",
+      questions: readHostQuestions(),
+      blindBets: {},
+      round2Bets: {},
+      qualified5: [],
+      pickedSlot: null,
+    });
+
+    $("lockBtn").onclick = () => update(ref(db, `rooms/${roomId}`), { phase: "BOSS_PICK" });
+
+    document.querySelectorAll(".pick").forEach((btn) => {
+      btn.onclick = () => {
+        if (!latest) return;
+        const slot = btn.dataset.slot;
+        const q = (latest.questions || []).find((x) => x.slot === slot) || { answer: 0 };
+        const locked = new Set(latest.lockedWinners || []);
+        const eligible = Object.values(latest.players || {}).filter((p) => !locked.has(p.id));
+        const ranked = eligible.map((p) => {
+          const b = latest.blindBets?.[p.id];
+          return {
+            id: p.id,
+            diff: b ? Math.abs(Number(b.guess) - Number(q.answer)) : Number.POSITIVE_INFINITY,
+            at: b?.at ?? Number.POSITIVE_INFINITY,
+          };
+        }).sort((a, b) => a.diff - b.diff || a.at - b.at);
+
+        update(ref(db, `rooms/${roomId}`), {
+          phase: "ROUND2_BET",
+          pickedSlot: slot,
+          qualified5: ranked.slice(0, 5).map((r) => r.id),
+          round2Bets: {},
+        });
+      };
+    });
+
+    $("settleBtn").onclick = async () => {
+      if (!latest) return;
+      const q = (latest.questions || []).find((x) => x.slot === latest.pickedSlot) || { answer: 0 };
+      const ranked = (latest.qualified5 || []).map((id) => {
+        const b = latest.round2Bets?.[id];
+        return {
+          id,
+          name: latest.players?.[id]?.name || id,
+          guess: b ? Number(b.guess) : null,
+          diff: b ? Math.abs(Number(b.guess) - Number(q.answer)) : Number.POSITIVE_INFINITY,
+          at: b?.at ?? Number.POSITIVE_INFINITY,
+        };
+      }).sort((a, b) => a.diff - b.diff || a.at - b.at);
+
+      const top = ranked[0];
+      if (!top) return;
+
+      const prize = PRIZES[(latest.round || 1) - 1] || `第${latest.round}獎`;
+      const locked = Array.from(new Set([...(latest.lockedWinners || []), top.id]));
+      const winners = [
+        ...(latest.winners || []).filter((w) => w.round !== latest.round),
+        { round: latest.round, prize, id: top.id, name: top.name, guess: top.guess ?? 0, answer: q.answer },
+      ];
+      await update(ref(db, `rooms/${roomId}`), {
+        phase: "REVEAL",
+        lockedWinners: locked,
+        winners,
+      });
+    };
+
+    $("nextBtn").onclick = () => {
+      if (!latest) return;
+      if ((latest.round || 1) >= 4) {
+        update(ref(db, `rooms/${roomId}`), { phase: "FINISHED" });
+        return;
+      }
+      const nextRound = (latest.round || 1) + 1;
+      const qs = defaultQuestions(nextRound);
+      renderHostInputs(qs);
